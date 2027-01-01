@@ -1,10 +1,19 @@
 document.getElementById('root').append(document.getElementById('tpl').content.cloneNode(true));
 const $id=i=>document.getElementById(i);
 
-const D=window.__SCIA_DATA__;if(!D||typeof D!=="object"||!Array.isArray(D.p)){const r=document.getElementById("root");if(r){r.innerHTML='<div style="padding:24px;font:16px/1.5 system-ui;color:#900">Erro: dados do catálogo não carregaram (products-data.js). Recarregue a página.</div>'}throw new Error("SCIA: dados não carregaram (window.__SCIA_DATA__)");}
+const D=window.__SCIA_DATA__;
+const DEFAULT_CATS=["Sale","Calçados","Moletons","Camisetas","Bermudas e Calças","Conjuntos","Acessórios"];
+function dataError(message){
+ const root=document.getElementById("root");
+ if(root)root.innerHTML='<div style="padding:24px;font:16px/1.5 system-ui;color:#900">Erro nos dados do catálogo: '+message+'</div>';
+ throw new Error("SCIA: dados inválidos — "+message);
+}
+if(!D||typeof D!=="object"||!Array.isArray(D.p))dataError("products-data.js não carregou ou não contém uma lista de produtos.");
+const CATS=D.cats===undefined?DEFAULT_CATS:D.cats;
+if(!Array.isArray(CATS)||!CATS.length||CATS.some(c=>typeof c!=="string"||!c.trim())||new Set(CATS).size!==CATS.length)dataError("a lista de categorias está ausente ou em formato inválido.");
+if(D.p.some(p=>!Array.isArray(p)||p.length<6||typeof p[0]!=="string"||!p[0].trim()||typeof p[1]!=="string"||!CATS.includes(p[1])||typeof p[2]!=="number"||!Number.isFinite(p[2])||p[2]<0||![0,1,false,true].includes(p[3])||typeof p[4]!=="string"||!Array.isArray(p[5])||p[5].some(image=>typeof image!=="string")))dataError("um ou mais produtos têm campos obrigatórios inválidos (nome, categoria, preço, destaque ou imagens).");
 const WHATSAPP=D.zap;let editing=false,artifact=null;
 const MARK=document.querySelector('header img').src;
-const CATS=D.cats||["Sale","Calçados","Moletons","Camisetas","Bermudas","Acessórios"];
 const P=D.p;
 const $=s=>document.querySelector(s),brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 let cat="Início",onlyNew=false,onlyFav=false;const fav=new Set(),bag=[];
@@ -39,6 +48,26 @@ render();
 
 let cur=-1,busy=false;
 CATS.forEach(c=>$('#fc').append(el('option',c)));
+function isLocalImage(url){return typeof url==="string"&&url.startsWith("./assets/img/")}
+async function readLocalImage(url,cache){
+ if(url.startsWith("data:"))return url;
+ if(cache.has(url))return cache.get(url);
+ const task=(async()=>{
+  try{
+   if(location.protocol==="file:")throw new Error("a geração autossuficiente para publicação exige HTTP; leitura local bloqueada");
+   const target=new URL(url,location.href);
+   if(target.origin!==location.origin||!target.pathname.includes("/assets/img/"))throw new Error("caminho de imagem fora de assets/img");
+   const response=await fetch(target.href,{cache:"no-store"});
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   const bytes=new Uint8Array(await response.arrayBuffer());
+   if(bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)throw new Error("arquivo não é um JPEG íntegro");
+   const blob=new Blob([bytes],{type:"image/jpeg"});
+   return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("não foi possível converter o JPEG"));reader.readAsDataURL(blob)});
+  }catch(error){throw new Error("Falha ao incorporar "+url+": "+(error&&error.message||"erro de leitura"),{cause:error})}
+ })();
+ cache.set(url,task);
+ return task;
+}
 async function doc(data){
  const reset=":root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}";
  const end="</"+"script>";
@@ -46,15 +75,14 @@ async function doc(data){
  const tpl=document.createElement("template");tpl.innerHTML=$id("tpl").innerHTML;
  const tplImages=[...tpl.content.querySelectorAll("img[src]")];
  const refs=new Set();
- const add=u=>{if(typeof u==="string"&&u.startsWith("./assets/img/"))refs.add(u)};
+  const add=u=>{if(isLocalImage(u))refs.add(u)};
  for(const p of copy.p||[]){add(p[4]);for(const u of p[5]||[])add(u)}
  add(copy.banner&&copy.banner.img);
  tplImages.forEach(i=>add(i.getAttribute("src")));
  const cache=new Map(),list=[...refs];let cursor=0;
- async function inline(u){if(u.startsWith("data:"))return u;if(cache.has(u))return cache.get(u);const task=(async()=>{try{if(location.protocol==="file:")throw new Error("a geração autossuficiente para publicação exige HTTP; leitura local bloqueada");const url=new URL(u,location.href);if(url.origin!==location.origin||!url.pathname.includes("/assets/img/"))throw new Error("caminho de imagem fora de assets/img");const r=await fetch(url.href,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const bytes=new Uint8Array(await r.arrayBuffer());if(bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)throw new Error("arquivo não é um JPEG íntegro");const blob=new Blob([bytes],{type:"image/jpeg"});return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("não foi possível converter o JPEG"));reader.readAsDataURL(blob)})}catch(e){throw new Error("Falha ao incorporar "+u+": "+(e&&e.message||"erro de leitura"))}})();cache.set(u,task);return task}
- async function worker(){while(true){const i=cursor++;if(i>=list.length)return;await inline(list[i])}}
+  async function worker(){while(true){const i=cursor++;if(i>=list.length)return;await readLocalImage(list[i],cache)}}
  await Promise.all(Array.from({length:Math.min(6,list.length)},worker));
- const setImage=async u=>u&&u.startsWith("./assets/img/")?await inline(u):u;
+  const setImage=async u=>isLocalImage(u)?await readLocalImage(u,cache):u;
  for(const p of copy.p||[]){p[4]=await setImage(p[4]);if(Array.isArray(p[5]))p[5]=await Promise.all(p[5].map(setImage))}
  if(copy.banner)copy.banner.img=await setImage(copy.banner.img);
  for(const i of tplImages)i.setAttribute("src",await setImage(i.getAttribute("src")));
@@ -63,8 +91,8 @@ async function doc(data){
  try{const sh=[...document.styleSheets].find(s=>s.ownerNode&&s.ownerNode.id==="css-link");if(sh)css=[...sh.cssRules].map(r=>r.cssText).join("\n")}catch(_){ }
  if(!css)throw new Error("Não foi possível ler o CSS para publicar. Recarregue a página e tente novamente.");
  let js="";
- try{const a=$id("app"),src=a&&a.getAttribute("src");if(src){const r=await fetch(src,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);js=await r.text()}else if(a)js=a.textContent||""}catch(_){js=""}
- if(!js){if(location.protocol==="file:")throw new Error("A geração autossuficiente para publicação exige HTTP: o navegador bloqueou a leitura de assets/js/app.js.");throw new Error("Não foi possível ler assets/js/app.js para publicar. Verifique a conexão e tente novamente.")}
+  try{const a=$id("app"),src=a&&a.getAttribute("src");if(src){const r=await fetch(src,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);js=await r.text()}else if(a)js=a.textContent||""}catch(error){const detail=error&&error.message?": "+error.message:"";if(location.protocol==="file:")throw new Error("A geração autossuficiente para publicação exige HTTP: o navegador bloqueou a leitura de assets/js/app.js"+detail,{cause:error});throw new Error("Falha ao ler assets/js/app.js para publicar"+detail,{cause:error})}
+  if(!js){if(location.protocol==="file:")throw new Error("A geração autossuficiente para publicação exige HTTP: o navegador bloqueou a leitura de assets/js/app.js.");throw new Error("Falha ao ler assets/js/app.js para publicar: a resposta veio vazia.")}
  return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'+reset+'</style></head><body>'+$id('head').innerHTML+'<style id="css">'+css+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+tplHTML+'</template><div id="root"></div><script id="data-script">window.__SCIA_DATA__='+json+';'+end+'<script id="app">'+js+end+'</body></html>'}
 async function save(data,out){
  if(busy)return;
@@ -87,7 +115,7 @@ function count(){const g=$('#gal'),n=g.children.length;$('#gc').textContent=n>1?
 function step(d){const g=$('#gal');g.scrollBy({left:d*(g.clientWidth+8),behavior:'smooth'})}
 $('#gal').onscroll=count;$('#gp').onclick=()=>step(-1);$('#gx').onclick=()=>step(1);$('#vc').onclick=()=>$('#vw').close();
 $('#va').onclick=()=>{bag.push(seen);$('#n').textContent=bag.length;$('#vw').close()};
-async function shrink(f){const u=URL.createObjectURL(f),m=new Image();m.src=u;await m.decode();const k=Math.min(1,800/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*k;c.height=m.height*k;c.getContext('2d').drawImage(m,0,0,c.width,c.height);URL.revokeObjectURL(u);return c.toDataURL('image/jpeg',.75)}
+async function shrink(f){const u=URL.createObjectURL(f);try{const m=new Image();m.src=u;await m.decode();const k=Math.min(1,800/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*k;c.height=m.height*k;c.getContext('2d').drawImage(m,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.75)}finally{URL.revokeObjectURL(u)}}
 $('#form').onsubmit=async e=>{e.preventDefault();let photo=cur<0?'':P[cur][4]||'';
  try{if($('#ff').files[0])photo=await shrink($('#ff').files[0])}catch{$('#ferr').textContent='Não consegui abrir essa foto. Use JPG ou PNG.';return}
  const item=[$('#fn').value.trim(),$('#fc').value,+$('#fp').value,$('#fd').checked?1:0,photo],list=P.slice();try{for(const f of $('#fm').files)extra.push(await shrink(f))}catch{$('#ferr').textContent='Não consegui abrir uma das fotos. Use JPG ou PNG.';return}$('#fm').value='';thumbs();item.push(extra);cur<0?list.unshift(item):list[cur]=item;save({...D,p:list},$('#ferr'))};
