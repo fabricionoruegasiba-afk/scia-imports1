@@ -1,7 +1,8 @@
 document.getElementById('root').append(document.getElementById('tpl').content.cloneNode(true));
 const $id=i=>document.getElementById(i);
 
-const D=JSON.parse($id("data").textContent),WHATSAPP=D.zap;let editing=false,artifact=null;
+const D=window.__SCIA_DATA__;if(!D||typeof D!=="object"||!Array.isArray(D.p)){const r=document.getElementById("root");if(r){r.innerHTML='<div style="padding:24px;font:16px/1.5 system-ui;color:#900">Erro: dados do catálogo não carregaram (products-data.js). Recarregue a página.</div>'}throw new Error("SCIA: dados não carregaram (window.__SCIA_DATA__)");}
+const WHATSAPP=D.zap;let editing=false,artifact=null;
 const MARK=document.querySelector('header img').src;
 const CATS=D.cats||["Sale","Calçados","Moletons","Camisetas","Bermudas","Acessórios"];
 const P=D.p;
@@ -59,9 +60,12 @@ async function doc(data){
    js=app.textContent||'';
   }
  }catch(_){ js=''; }
- if(!js) throw new Error('Não foi possível ler o JavaScript para publicar. Recarregue a página e tente novamente.');
+ if(!js){
+  if(location.protocol==='file:') throw new Error('Para publicar a loja, abra este arquivo por HTTP. O navegador bloqueia a leitura de assets/js/app.js quando a página é aberta diretamente por file://.');
+  throw new Error('Não foi possível ler assets/js/app.js para publicar. Verifique a conexão e tente novamente.');
+ }
  return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'+reset+'</style></head><body>'+
- $id('head').innerHTML+'<style id="css">'+css+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+$id('tpl').innerHTML+'</template><div id="root"></div><script type="application/json" id="data">'+json+end+'<script id="app">'+js+end+'</body></html>'}
+ $id('head').innerHTML+'<style id="css">'+css+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+$id('tpl').innerHTML+'</template><div id="root"></div><script id="data-script">window.__SCIA_DATA__='+json+';'+end+'<script id="app">'+js+end+'</body></html>'}
 async function save(data,out){
  if(busy)return;
  busy=true;out.textContent='Salvando...';
