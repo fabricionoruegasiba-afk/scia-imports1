@@ -1,0 +1,168 @@
+name: Prepare SCIA Imports Pages artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source branch
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = "refs/heads/modernizacao/scia-imports" || { echo "Run this workflow from modernizacao/scia-imports" >&2; exit 1; }
+
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and validate selective site
+        shell: bash
+        env:
+          OUT_DIR: ${{ runner.temp }}/scia-pages
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, shutil
+          from pathlib import Path
+
+          root = Path.cwd().resolve()
+          out = Path(os.environ['OUT_DIR']).resolve()
+          if out.exists():
+              raise SystemExit(f'Output directory already exists: {out}')
+          out.mkdir(parents=True)
+
+          fixed = [
+              'index.html', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
+              'assets/css/app.css', 'assets/js/app.js', 'assets/data/products-data.js',
+              'assets/img/brand/logo.jpg', 'assets/img/brand/hero.jpg', 'assets/img/brand/catalog-banner.jpg',
+          ]
+          data_path = root / 'assets/data/products-data.js'
+          source_data = data_path.read_text(encoding='utf-8')
+          match = re.fullmatch(r'\s*window\.__SCIA_DATA__\s*=\s*(\{.*\})\s*;?\s*', source_data, re.S)
+          if not match:
+              raise SystemExit('products-data.js is not the expected JSON assignment')
+          data = json.loads(match.group(1))
+          products, categories = data.get('p'), data.get('cats')
+          if not isinstance(products, list) or len(products) != 8:
+              raise SystemExit('Expected exactly 8 products')
+          if not isinstance(categories, list) or len(categories) != 7:
+              raise SystemExit('Expected exactly 7 categories')
+          gallery_counts = [5, 8, 8, 8, 10, 12, 3, 8]
+          images = []
+          for i, product in enumerate(products, 1):
+              if not isinstance(product, list) or len(product) < 6:
+                  raise SystemExit(f'Invalid positional product record p{i:02d}')
+              expected_main = f'./assets/img/products/p{i:02d}/main.jpg'
+              galleries = product[5]
+              if product[4] != expected_main or not isinstance(galleries, list) or len(galleries) != gallery_counts[i-1]:
+                  raise SystemExit(f'Unexpected main image or gallery count for p{i:02d}')
+              images.append(expected_main)
+              expected_gallery = [f'./assets/img/products/p{i:02d}/gallery-{j:02d}.jpg' for j in range(1, gallery_counts[i-1]+1)]
+              if galleries != expected_gallery:
+                  raise SystemExit(f'Unexpected gallery paths/order for p{i:02d}')
+              images.extend(galleries)
+          for key, expected in [('img', './assets/img/brand/catalog-banner.jpg')]:
+              if data.get('banner', {}).get(key) != expected:
+                  raise SystemExit('Unexpected catalog banner path')
+          images = [s.removeprefix('./') for s in images]
+          if len(images) != 70 or len(set(images)) != 70:
+              raise SystemExit('Expected 70 unique product/gallery images')
+          jpeg_files = images + ['assets/img/brand/logo.jpg', 'assets/img/brand/hero.jpg', 'assets/img/brand/catalog-banner.jpg']
+          if len(jpeg_files) != 73 or len(set(jpeg_files)) != 73:
+              raise SystemExit('Expected exactly 73 unique JPEGs')
+          expected = set(fixed + images)
+          if len(expected) != 81:
+              raise SystemExit(f'Allowlist should contain 81 unique files, got {len(expected)}')
+
+          source_hashes = {}
+          for rel in sorted(expected):
+              original = root / rel
+              current = root
+              for component in Path(rel).parts:
+                  current = current / component
+                  if current.is_symlink():
+                      raise SystemExit(f'Symlink source component rejected: {rel}')
+              try:
+                  src = original.resolve(strict=True)
+              except FileNotFoundError:
+                  raise SystemExit(f'Missing source file: {rel}')
+              if root not in src.parents or not src.is_file():
+                  raise SystemExit(f'Unsafe or non-file source: {rel}')
+              dest = out / rel
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(src, dest)
+              source_hashes[rel] = hashlib.sha256(src.read_bytes()).hexdigest()
+          for rel in jpeg_files:
+              payload = (out / rel).read_bytes()
+              if not payload.startswith(b'\xff\xd8\xff') or not payload.endswith(b'\xff\xd9'):
+                  raise SystemExit(f'Invalid JPEG: {rel}')
+
+          original_html = (root / 'index.html').read_text(encoding='utf-8')
+          script_tags = list(re.finditer(r'<script\b[^>]*>.*?</script\s*>|<script\b[^>]*?/?>', original_html, re.I | re.S))
+          hud = []
+          for tag in script_tags:
+              src = re.search(r'\bsrc\s*=\s*(["\'])(.*?)\1', tag.group(0), re.I | re.S)
+              if src and src.group(2).split('?', 1)[0] == '/.netlify/scripts/hud':
+                  hud.append(tag)
+          if len(hud) != 1:
+              raise SystemExit(f'Expected exactly one Netlify HUD script, found {len(hud)}')
+          source_index_hash = hashlib.sha256((root / 'index.html').read_bytes()).hexdigest()
+          published_html = original_html[:hud[0].start()] + original_html[hud[0].end():]
+          if published_html != original_html.replace(hud[0].group(0), '', 1):
+              raise SystemExit('HTML transformation was not limited to HUD removal')
+          (out / 'index.html').write_text(published_html, encoding='utf-8', newline='')
+          if hashlib.sha256((root / 'index.html').read_bytes()).hexdigest() != source_index_hash:
+              raise SystemExit('Original index.html changed during preparation')
+          if '/.netlify/scripts/hud' in published_html:
+              raise SystemExit('HUD reference remains in published HTML')
+
+          actual = set()
+          for path in out.rglob('*'):
+              if path.is_symlink():
+                  raise SystemExit(f'Symlink in output: {path.relative_to(out)}')
+              if path.is_file():
+                  actual.add(path.relative_to(out).as_posix())
+          if actual != expected or len(actual) != 81:
+              raise SystemExit(f'Output mismatch. Missing={sorted(expected-actual)} Extra={sorted(actual-expected)}')
+          for rel, digest in source_hashes.items():
+              if rel != 'index.html' and hashlib.sha256((out / rel).read_bytes()).hexdigest() != digest:
+                  raise SystemExit(f'Copied file hash mismatch: {rel}')
+
+          # Require the site stylesheet and data/app scripts in execution-safe order.
+          for required_ref in ['./assets/css/app.css', './assets/data/products-data.js', './assets/js/app.js']:
+              if required_ref not in published_html:
+                  raise SystemExit(f'Missing required HTML resource reference: {required_ref}')
+          data_pos = published_html.find('./assets/data/products-data.js')
+          app_pos = published_html.find('./assets/js/app.js')
+          if data_pos < 0 or app_pos <= data_pos:
+              raise SystemExit('Data script must load before the application script')
+          # Check declared static references and their project-subpath resolution.
+          refs = re.findall(r'''(?:src|href)\s*=\s*["']([^"']+)["']''', published_html, re.I)
+          local = [r for r in refs if not re.match(r'^(?:[a-z]+:|//|#|data:)', r, re.I)]
+          for ref in local:
+              rel = ref.split('?', 1)[0].split('#', 1)[0]
+              if rel and not (out / rel).is_file():
+                  raise SystemExit(f'Broken HTML reference: {ref}')
+          manifest = json.loads((out / 'manifest.json').read_text(encoding='utf-8'))
+          if manifest.get('start_url') != './' or manifest.get('scope') != './':
+              raise SystemExit('Manifest start_url/scope must remain relative to project subpath')
+          for icon in manifest.get('icons', []):
+              if not (out / icon['src']).is_file():
+                  raise SystemExit(f'Broken manifest icon: {icon["src"]}')
+          for rel in ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']:
+              if not (out / rel).is_file():
+                  raise SystemExit(f'Missing icon: {rel}')
+          if re.search(r'(?:SCIA Imports\.html|scia-imports/|BACKUP|saved_resource\.html)', '\n'.join(expected), re.I):
+              raise SystemExit('Historical path unexpectedly allowlisted')
+          print(f'Validated selective Pages output: {len(actual)} files, 73 JPEGs, 8 products, 7 categories; HUD removed once.')
+          PY
+
+      - name: Upload artifact for inspection only
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/scia-pages
+          retention-days: 7
