@@ -5,54 +5,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Vitrine online da SCIA Imports, loja de roupas e calçados importados. Permite buscar, filtrar por categoria, favoritar e montar uma sacola de pedido. Visual escuro com detalhes em vermelho.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
-<style id="css">
-/* layout: cabeçalho, busca, abas, banner, círculos, grade 2 colunas */
-:root{--bg:#0d0d0e;--card:#1c1c1f;--line:#34343a;--fg:#f4f4f5;--mut:#a1a1aa;--red:#e0141c;color-scheme:dark}
-body{background:var(--bg);color:var(--fg);font:15px/1.45 Inter,system-ui,sans-serif}
-.w{max-width:960px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0}
-:focus-visible{outline:2px solid var(--red);outline-offset:2px}
-header{display:flex;align-items:center;gap:10px;padding-block:14px}
-header img{width:52px;height:52px;object-fit:cover;border-radius:12px;background:#000}
-h1{font-size:21px;margin:0;flex:1;min-width:0}
-.ic{width:44px;height:44px;border-radius:50%;background:var(--card);position:relative;font-size:20px;flex:none}
-.ic b{position:absolute;top:-2px;right:-2px;background:var(--red);font-size:11px;border-radius:9px;min-width:18px;line-height:18px}
-#q{width:100%;box-sizing:border-box;background:var(--card);border:0;border-radius:30px;padding:14px 20px}
-nav,.circles{display:flex;gap:24px;overflow-x:auto;scrollbar-width:none}
-nav{border-bottom:1px solid var(--line);margin-top:8px}
-nav button{padding:13px 2px;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
-nav button[aria-pressed=true]{border-color:var(--red)}
-.hero{background:#000;text-align:center;padding-block:8px 24px}
-.hero img{width:min(100%,460px)}
-.hero p{margin:0;font-size:22px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-.hero small{color:var(--mut)}
-.tag{color:var(--mut);font-size:18px;margin:18px 0}
-.circles{gap:16px}.circles button{flex:none;width:80px;font-size:13px}
-.circles img{width:76px;height:76px;border-radius:50%;object-fit:cover;background:#000;border:1px solid var(--line);display:block;margin:0 auto 8px}
-.bar{display:flex;justify-content:space-between;align-items:baseline;margin-top:24px}.bar h2{margin:0}
-.filters{display:flex;gap:10px;margin-block:12px}
-.filters>*{border:1px solid var(--line);border-radius:30px;padding:10px 18px;background:var(--bg);font-weight:600}
-.filters [aria-pressed=true]{background:var(--fg);color:var(--bg)}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-@media(min-width:700px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.ph{aspect-ratio:3/4;background:var(--card);border-radius:18px;position:relative;display:grid;place-items:center;color:var(--mut);font-size:13px;overflow:hidden}
-.ph img{width:100%;height:100%;object-fit:cover}
-.new{position:absolute;top:10px;left:10px;background:#000;color:var(--fg);border-radius:20px;padding:4px 12px;font-weight:600}
-.fav{position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:50%;background:#000;font-size:20px}
-.fav[aria-pressed=true]{color:var(--red)}
-.add{width:100%;background:var(--red);border-radius:30px;padding:9px;font-weight:600;margin-top:6px}
-article h3{font-size:14px;margin:8px 0 0}
-dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(92vw,420px)}
-dialog li{display:flex;justify-content:space-between;gap:8px;margin-block:8px}
-textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px}
-footer{color:var(--mut);text-align:center;padding-block:32px}
-.edit{width:100%;border:1px solid var(--line);border-radius:30px;padding:8px;margin-top:6px}
-#tools{display:flex;gap:8px;flex-wrap:wrap;margin-block:10px}#tools button,.sec{border:1px solid var(--line);border-radius:30px;padding:9px 16px}
-#bt,#bs,#form input:not([type=checkbox]),#form select,#zap{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;margin-block:4px 10px}
-.ph{cursor:pointer}#gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px}#gal img{flex:0 0 100%;min-width:0;width:100%;height:55vh;object-fit:contain;scroll-snap-align:start;background:#000;border-radius:12px}
-.row{display:flex;gap:8px;align-items:center;margin-block:8px}.row input{flex:1;min-width:0}#txf input,#ctl input{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;margin-block:4px 8px}#ctl input{margin:0}
-.gn{display:flex;justify-content:space-between;align-items:center}.gn button{font-size:28px;padding:0 16px}#thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}#thumbs button{position:relative;width:64px}#thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
-</style><template id="head"><title>SCIA Imports</title>
+<link id="css-link" rel="stylesheet" href="./assets/css/app.css"><template id="head"><title>SCIA Imports</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Vitrine online da SCIA Imports, loja de roupas e calçados importados. Permite buscar, filtrar por categoria, favoritar e montar uma sacola de pedido. Visual escuro com detalhes em vermelho.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
@@ -119,15 +72,25 @@ CATS.forEach(c=>$('#fc').append(el('option',c)));
 function doc(data){
  const reset=':root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}';
  const json=JSON.stringify(data).replace(/</g,'\\u003c'),end='</'+'script>';
+ let css='';
+ try{
+  const sh=[...document.styleSheets].find(s=>s.ownerNode&&s.ownerNode.id==='css-link');
+  if(sh) css=[...sh.cssRules].map(r=>r.cssText).join('\n');
+ }catch(_){ }
+ if(!css) throw new Error('Não foi possível ler o CSS para publicar. Recarregue a página e tente novamente.');
  return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'+reset+'</style></head><body>'+
- $id('head').innerHTML+'<style id="css">'+$id('css').textContent+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+$id('tpl').innerHTML+'</template><div id="root"></div><script type="application/json" id="data">'+json+end+'<script id="app">'+$id('app').textContent+end+'</body></html>'}
+ $id('head').innerHTML+'<style id="css">'+css+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+$id('tpl').innerHTML+'</template><div id="root"></div><script type="application/json" id="data">'+json+end+'<script id="app">'+$id('app').textContent+end+'</body></html>'}
 async function save(data,out){
- if(busy)return;const html=doc(data);
- if(html.length>15e6){out.textContent='Loja cheia: use fotos menores ou exclua produtos.';return}
+ if(busy)return;
  busy=true;out.textContent='Salvando...';
- try{await artifact.publish(html);out.textContent='Salvo.'}
- catch(e){out.textContent='Não foi salvo ('+(e.code||e.message)+'). Recarregue e tente de novo.'}
- busy=false}
+ try{
+  const html=doc(data);
+  if(html.length>15e6){out.textContent='Loja cheia: use fotos menores ou exclua produtos.';return}
+  await artifact.publish(html);out.textContent='Salvo.';
+ }
+ catch(e){out.textContent=e&&e.message?e.message:('Não foi salvo ('+(e&&e.code||'erro')+'). Recarregue e tente de novo.');}
+ finally{busy=false}
+}
 function openEd(i){cur=i;extra=i<0?[]:(P[i][5]||[]).slice();$('#fm').value='';thumbs();const p=i<0?["",CATS.includes("Calçados")?"Calçados":CATS[0],"",1]:P[i];$('#fn').value=p[0];$('#fc').value=p[1];$('#fp').value=p[2];$('#fd').checked=!!p[3];$('#ff').value='';$('#ferr').textContent='';$('#fdel').hidden=i<0;$('#fdel').textContent='Excluir produto';$('#ed').showModal()}
 let extra=[],seen=0;
 function thumbs(){$('#thumbs').replaceChildren(...extra.map((u,k)=>{const b=el('button'),m=el('img');b.type='button';b.setAttribute('aria-label','Remover foto '+(k+1));m.src=u;m.alt='';b.append(m);b.onclick=()=>{extra.splice(k,1);thumbs()};return b}))}
