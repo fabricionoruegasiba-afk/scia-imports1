@@ -19,7 +19,7 @@ function render(){
  const s=$('#sort').value;if(s)L.sort((a,b)=>(a[0][2]-b[0][2])*(s==='a'?1:-1));
  $('#count').textContent=L.length+(L.length===1?' peça':' peças');$('#empty').hidden=!!L.length;
  $('#grid').replaceChildren(...L.map(([p,i])=>{const a=el('article'),ph=el('div','',"ph"),h=el('button','♡',"fav");
-  if(p[4]){const m=el('img');m.src=p[4];m.alt=p[0];ph.append(m)}else ph.append('Sua foto aqui');
+  if(p[4]){const m=el('img');m.loading='lazy';m.decoding='async';m.src=p[4];m.alt=p[0];m.onerror=()=>{m.remove();if(!ph.querySelector('img'))ph.insertBefore(el('span','Sua foto aqui'),ph.firstChild)};ph.append(m)}else ph.append('Sua foto aqui');
   if(p[3])ph.append(el('span','Novo','new'));h.setAttribute('aria-label','Favoritar');h.setAttribute('aria-pressed',fav.has(i));
   h.onclick=()=>{fav.has(i)?fav.delete(i):fav.add(i);render()};ph.append(h);ph.tabIndex=0;ph.onclick=e=>{if(e.target!==h)view(i)};ph.onkeydown=e=>{if(e.key==='Enter'&&e.target===ph)view(i)};
   const add=el('button','Adicionar','add');add.onclick=()=>{bag.push(i);$('#n').textContent=bag.length};
@@ -40,32 +40,32 @@ render();
 let cur=-1,busy=false;
 CATS.forEach(c=>$('#fc').append(el('option',c)));
 async function doc(data){
- const reset=':root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}';
- const json=JSON.stringify(data).replace(/</g,'\\u003c'),end='</'+'script>';
- let css='';
- try{
-  const sh=[...document.styleSheets].find(s=>s.ownerNode&&s.ownerNode.id==='css-link');
-  if(sh) css=[...sh.cssRules].map(r=>r.cssText).join('\n');
- }catch(_){ }
- if(!css) throw new Error('Não foi possível ler o CSS para publicar. Recarregue a página e tente novamente.');
- let js='';
- try{
-  const app=$id('app');
-  const src=app?.getAttribute('src');
-  if(src){
-   const r=await fetch(src,{cache:'no-store'});
-   if(!r.ok) throw new Error('HTTP '+r.status);
-   js=await r.text();
-  }else if(app){
-   js=app.textContent||'';
-  }
- }catch(_){ js=''; }
- if(!js){
-  if(location.protocol==='file:') throw new Error('Para publicar a loja, abra este arquivo por HTTP. O navegador bloqueia a leitura de assets/js/app.js quando a página é aberta diretamente por file://.');
-  throw new Error('Não foi possível ler assets/js/app.js para publicar. Verifique a conexão e tente novamente.');
- }
- return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'+reset+'</style></head><body>'+
- $id('head').innerHTML+'<style id="css">'+css+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+$id('tpl').innerHTML+'</template><div id="root"></div><script id="data-script">window.__SCIA_DATA__='+json+';'+end+'<script id="app">'+js+end+'</body></html>'}
+ const reset=":root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}";
+ const end="</"+"script>";
+ const copy=JSON.parse(JSON.stringify(data));
+ const tpl=document.createElement("template");tpl.innerHTML=$id("tpl").innerHTML;
+ const tplImages=[...tpl.content.querySelectorAll("img[src]")];
+ const refs=new Set();
+ const add=u=>{if(typeof u==="string"&&u.startsWith("./assets/img/"))refs.add(u)};
+ for(const p of copy.p||[]){add(p[4]);for(const u of p[5]||[])add(u)}
+ add(copy.banner&&copy.banner.img);
+ tplImages.forEach(i=>add(i.getAttribute("src")));
+ const cache=new Map(),list=[...refs];let cursor=0;
+ async function inline(u){if(u.startsWith("data:"))return u;if(cache.has(u))return cache.get(u);const task=(async()=>{try{if(location.protocol==="file:")throw new Error("a geração autossuficiente para publicação exige HTTP; leitura local bloqueada");const url=new URL(u,location.href);if(url.origin!==location.origin||!url.pathname.includes("/assets/img/"))throw new Error("caminho de imagem fora de assets/img");const r=await fetch(url.href,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const bytes=new Uint8Array(await r.arrayBuffer());if(bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)throw new Error("arquivo não é um JPEG íntegro");const blob=new Blob([bytes],{type:"image/jpeg"});return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("não foi possível converter o JPEG"));reader.readAsDataURL(blob)})}catch(e){throw new Error("Falha ao incorporar "+u+": "+(e&&e.message||"erro de leitura"))}})();cache.set(u,task);return task}
+ async function worker(){while(true){const i=cursor++;if(i>=list.length)return;await inline(list[i])}}
+ await Promise.all(Array.from({length:Math.min(6,list.length)},worker));
+ const setImage=async u=>u&&u.startsWith("./assets/img/")?await inline(u):u;
+ for(const p of copy.p||[]){p[4]=await setImage(p[4]);if(Array.isArray(p[5]))p[5]=await Promise.all(p[5].map(setImage))}
+ if(copy.banner)copy.banner.img=await setImage(copy.banner.img);
+ for(const i of tplImages)i.setAttribute("src",await setImage(i.getAttribute("src")));
+ const json=JSON.stringify(copy).replace(/</g,"\\u003c"),tplHTML=tpl.innerHTML;
+ let css="";
+ try{const sh=[...document.styleSheets].find(s=>s.ownerNode&&s.ownerNode.id==="css-link");if(sh)css=[...sh.cssRules].map(r=>r.cssText).join("\n")}catch(_){ }
+ if(!css)throw new Error("Não foi possível ler o CSS para publicar. Recarregue a página e tente novamente.");
+ let js="";
+ try{const a=$id("app"),src=a&&a.getAttribute("src");if(src){const r=await fetch(src,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);js=await r.text()}else if(a)js=a.textContent||""}catch(_){js=""}
+ if(!js){if(location.protocol==="file:")throw new Error("A geração autossuficiente para publicação exige HTTP: o navegador bloqueou a leitura de assets/js/app.js.");throw new Error("Não foi possível ler assets/js/app.js para publicar. Verifique a conexão e tente novamente.")}
+ return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>'+reset+'</style></head><body>'+$id('head').innerHTML+'<style id="css">'+css+'</style><template id="head">'+$id('head').innerHTML+'</template><template id="tpl">'+tplHTML+'</template><div id="root"></div><script id="data-script">window.__SCIA_DATA__='+json+';'+end+'<script id="app">'+js+end+'</body></html>'}
 async function save(data,out){
  if(busy)return;
  busy=true;out.textContent='Salvando...';
