@@ -2,6 +2,8 @@ name: Validate workflow files
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/**']
 
 permissions:
   contents: read
@@ -21,8 +23,8 @@ jobs:
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
         with:
           version: "1.7.12"
-          files: ".github/workflows/pages.yml,.github/workflows/cloudflare-pages-prepare.yml"
-          matcher: false
+          files: ".github/workflows/*.yml"
+          matcher: true
           cache: false
           shellcheck: false
           pyflakes: false
