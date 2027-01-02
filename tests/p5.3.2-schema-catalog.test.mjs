@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, readdirSync, rmSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, dirname, relative } from 'node:path';
+import { join, resolve, dirname, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFrontendData, validateProducts } from '../scripts/validate-products.mjs';
 
@@ -179,25 +179,35 @@ test('reexecução controlada da migration: não é idempotente e falha em 0001 
   populated.close();
 });
 
-test('persistência em arquivo temporário fora do repositório', { skip: false }, (t) => {
-  const base = join(tmpdir(), 'opencode');
+test('persistência em arquivo temporário fora do repositório', { skip: false }, () => {
+  const base = tmpdir();
+  mkdirSync(base, { recursive: true });
   const dir = mkdtempSync(join(base, 'scia-p532-'));
   const file = join(dir, 'scia-local.sqlite');
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
 
-  const rel = relative(ROOT, resolve(file));
-  assert.ok(rel.startsWith('..') || resolve(rel).isAbsolute, 'temporário deve ficar fora do repositório');
+  let db;
+  let reopened;
+  try {
+    const rel = relative(ROOT, resolve(file));
+    assert.ok(rel.startsWith('..') || isAbsolute(rel), 'temporário deve ficar fora do repositório');
 
-  const db = new DatabaseSync(file);
-  db.exec('PRAGMA foreign_keys = ON');
-  db.exec(SQL_0001);
-  db.exec(SQL_0002);
-  insertCatalog(db);
-  db.close();
+    db = new DatabaseSync(file);
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec(SQL_0001);
+    db.exec(SQL_0002);
+    insertCatalog(db);
+    db.close();
+    db = undefined;
 
-  const reopened = new DatabaseSync(file);
-  assert.equal(reopened.prepare('SELECT count(*) AS n FROM products').get().n, 8);
-  assert.equal(reopened.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_orders_idempotency_key'").all().length, 1);
-  assert.ok(!readdirSync(dir).includes('.wrangler'));
-  reopened.close();
+    reopened = new DatabaseSync(file);
+    assert.equal(reopened.prepare('SELECT count(*) AS n FROM products').get().n, 8);
+    assert.equal(reopened.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_orders_idempotency_key'").all().length, 1);
+    assert.ok(!readdirSync(dir).includes('.wrangler'));
+    reopened.close();
+    reopened = undefined;
+  } finally {
+    db?.close();
+    reopened?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
