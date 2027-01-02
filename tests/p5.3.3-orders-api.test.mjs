@@ -10,6 +10,7 @@ import { createD1Binding } from './helpers/d1-mock.mjs';
 import { canonicalBody, sha256Hex, sortItemsByProductId } from '../lib/orders/canonical.js';
 import { MAX_TOTAL_CENTS } from '../lib/orders/money.js';
 import { MAX_BODY_BYTES } from '../lib/orders/validation.js';
+import { OFFICIAL_ORIGIN } from '../lib/orders/origin.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readText = (rel) => readFileSync(join(ROOT, rel), 'utf8').replace(/^\uFEFF/, '');
@@ -27,7 +28,7 @@ const KEY_D = '44444444-4444-4444-9444-444444444444';
 const KEY_E = '55555555-5555-4555-8555-555555555555';
 const URL = 'https://scia-imports.pages.dev/api/orders';
 
-function createTestEnv({ withDb = true, bindingOptions = {}, allOrigin = undefined } = {}) {
+function createTestEnv({ withDb = true, bindingOptions = {}, allowedOrigins = OFFICIAL_ORIGIN } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
   sqlite.exec(SQL_0001);
@@ -40,7 +41,7 @@ function createTestEnv({ withDb = true, bindingOptions = {}, allOrigin = undefin
     insert.run(p.product_id, p.active, p.price_cents, p.currency, '2027-01-02T00:00:00.000Z', p.name, p.category, p.image_path, p.sort_order);
   }
   const env = { SCIA_DB: withDb ? createD1Binding(sqlite, bindingOptions) : undefined };
-  if (allOrigin !== undefined) env.ALLOWED_ORIGIN = allOrigin;
+  if (allowedOrigins !== undefined) env.ALLOWED_ORIGINS = allowedOrigins;
 
   const counts = () => ({
     orders: sqlite.prepare('SELECT count(*) AS n FROM orders').get().n,
@@ -50,11 +51,12 @@ function createTestEnv({ withDb = true, bindingOptions = {}, allOrigin = undefin
   return { env, sqlite, counts };
 }
 
-function request(body, { key = KEY_A, contentType = 'application/json', method = 'POST', headers = {} } = {}) {
+function request(body, { key = KEY_A, contentType = 'application/json', method = 'POST', origin = OFFICIAL_ORIGIN, headers = {} } = {}) {
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
   return new Request(URL, {
     method,
     headers: {
+      ...(origin === null ? {} : { Origin: origin }),
       ...(contentType === null ? {} : { 'Content-Type': contentType }),
       ...(key === null ? {} : { 'Idempotency-Key': key }),
       ...headers,
@@ -70,6 +72,7 @@ async function post(body, options, env) {
 async function assertError(response, status, code) {
   assert.equal(response.status, status);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(response.headers.get('Vary'), 'Origin');
   const data = await response.json();
   assert.equal(data.ok, false);
   assert.equal(data.error, code);
@@ -79,7 +82,10 @@ async function assertError(response, status, code) {
 function assertSecurityHeaders(response) {
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
-  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal(response.headers.get('Vary'), 'Origin');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), OFFICIAL_ORIGIN);
+  assert.notEqual(response.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(response.headers.get('Access-Control-Allow-Credentials'), null);
 }
 
 test('D1 API contract: first(), all(), run() e batch() retornam os formatos documentados', async () => {
@@ -382,7 +388,7 @@ test('17. duas requisições concorrentes com a mesma chave criam apenas um pedi
 });
 
 test('segurança: método, content-type, JSON inválido, Origin e ausência de logs sensíveis', async () => {
-  const { env, sqlite } = createTestEnv({ allOrigin: 'https://scia-imports.pages.dev' });
+  const { env, sqlite } = createTestEnv();
   for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS']) {
     const res = await onRequest({ request: request(null, { method }), env });
     await assertError(res, 405, 'method_not_allowed');
