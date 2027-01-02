@@ -1,5 +1,8 @@
 export async function onRequest({ request, env }) {
-  const headers = { 'Cache-Control': 'no-store' };
+  const headers = {
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  };
 
   if (request.method !== 'GET') {
     return Response.json(

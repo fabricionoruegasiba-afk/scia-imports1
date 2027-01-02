@@ -1,0 +1,40 @@
+name: Orders API Tests
+
+on:
+  pull_request:
+    branches:
+      - modernizacao/scia-imports
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Validate product catalog
+        run: node scripts/validate-products.mjs
+
+      - name: Run P5.3.2 schema and catalog tests
+        run: node --test tests/p5.3.2-schema-catalog.test.mjs
+
+      - name: Run P5.3.3 orders API tests
+        run: node --test tests/p5.3.3-orders-api.test.mjs
+
+      - name: Run P5.3.5 API security tests
+        run: node --test tests/p5.3.5-api-security.test.mjs
