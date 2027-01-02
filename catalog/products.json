@@ -1,0 +1,82 @@
+[
+  {
+    "product_id": "e6b9d145-b34f-45fa-83bb-1abcf7b3da17",
+    "name": "Pulseira Louis Vuitton",
+    "category": "Acessórios",
+    "price_cents": 35000,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p01/main.jpg",
+    "sort_order": 1
+  },
+  {
+    "product_id": "1174ae3d-271f-4e73-8c13-5c9c030ab270",
+    "name": "Conjunto Moncler",
+    "category": "Conjuntos",
+    "price_cents": 140000,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p02/main.jpg",
+    "sort_order": 2
+  },
+  {
+    "product_id": "8c588ba5-5e5e-47b1-af9b-cb51e51b30a2",
+    "name": "Tênis zegna",
+    "category": "Calçados",
+    "price_cents": 139990,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p03/main.jpg",
+    "sort_order": 3
+  },
+  {
+    "product_id": "53fe35de-46b5-4f89-b682-ef86ac38dc46",
+    "name": "Tênis Golden Goose",
+    "category": "Calçados",
+    "price_cents": 130000,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p04/main.jpg",
+    "sort_order": 4
+  },
+  {
+    "product_id": "688bcd74-2b14-45e9-b47d-bf50878ffc7c",
+    "name": "Moletom Ralph Lauren",
+    "category": "Moletons",
+    "price_cents": 75000,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p05/main.jpg",
+    "sort_order": 5
+  },
+  {
+    "product_id": "5ab5d220-31b9-498c-8554-eb8ef1e56f61",
+    "name": "Camiseta Moncler",
+    "category": "Camisetas",
+    "price_cents": 45000,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p06/main.jpg",
+    "sort_order": 6
+  },
+  {
+    "product_id": "8a789b91-d55d-4409-996e-fb3c0ab1e7e8",
+    "name": "Shorts Moncler",
+    "category": "Bermudas e Calças",
+    "price_cents": 39990,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p07/main.jpg",
+    "sort_order": 7
+  },
+  {
+    "product_id": "9fdfbedc-611a-452d-a6ba-6397fc86e845",
+    "name": "Camiseta Acne Studios",
+    "category": "Sale",
+    "price_cents": 45000,
+    "currency": "BRL",
+    "active": 1,
+    "image_path": "./assets/img/products/p08/main.jpg",
+    "sort_order": 8
+  }
+]
