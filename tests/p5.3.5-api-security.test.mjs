@@ -84,6 +84,20 @@ function makeByteStream(bytesOrLength, chunkSize = 1024) {
   return { stream, state };
 }
 
+function makeFailingByteStream(firstChunk, error) {
+  let sent = false;
+  return new ReadableStream({
+    pull(controller) {
+      if (!sent) {
+        sent = true;
+        controller.enqueue(firstChunk);
+      } else {
+        controller.error(error);
+      }
+    },
+  });
+}
+
 async function call(options, env) {
   const res = await onRequest({ request: makeRequest(options), env });
   const text = await res.text();
@@ -526,7 +540,81 @@ test('12b. Limite exato de 8192 bytes é aceito e 8193 bytes é rejeitado', asyn
   sqlite.close();
 });
 
-test('13. Erros internos não vazam SQL, stack, chave, payload nem dados do pedido', async () => {
+test('13. Falhas em reader.read não aceitam payload parcial e retornam 500 sem detalhes', async () => {
+  const { env, sqlite } = setup();
+  const validPartialBody = new TextEncoder().encode(JSON.stringify({ items: [{ productId: P1, quantity: 1 }] }));
+  const failures = [
+    new DOMException('SECRET_ABORT_DETAIL', 'AbortError'),
+    new TypeError('SECRET_TYPE_DETAIL'),
+  ];
+  const logs = [];
+  const original = console.error;
+  console.error = (...args) => logs.push(args);
+  try {
+    for (const failure of failures) {
+      const res = await onRequest({
+        request: new Request(URL, {
+          method: 'POST',
+          headers: { Origin: OFFICIAL_ORIGIN, 'Content-Type': 'application/json', 'Idempotency-Key': KEY },
+          body: makeFailingByteStream(validPartialBody, failure),
+          duplex: 'half',
+        }),
+        env,
+      });
+      const text = await res.text();
+      assert.equal(res.status, 500);
+      assert.equal(text, JSON.stringify({ ok: false, error: 'internal_error' }));
+      assert.ok(!text.includes(failure.message));
+      assertNoPermissiveCors(res);
+      assert.equal(sqlite.prepare('SELECT count(*) AS n FROM orders').get().n, 0);
+    }
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(logs, [['orders_api_internal_error'], ['orders_api_internal_error']]);
+  sqlite.close();
+});
+
+test('14. Falha em reader.cancel preserva 413, registra erro estático e cancela uma vez', async () => {
+  const { env, sqlite } = setup();
+  let cancelCalls = 0;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(MAX_BODY_BYTES + 1));
+    },
+    cancel() {
+      cancelCalls += 1;
+      return Promise.reject(new Error('SECRET_CANCEL_DETAIL'));
+    },
+  });
+  const logs = [];
+  const original = console.error;
+  console.error = (...args) => logs.push(args);
+  try {
+    const res = await onRequest({
+      request: new Request(URL, {
+        method: 'POST',
+        headers: { Origin: OFFICIAL_ORIGIN, 'Content-Type': 'application/json', 'Idempotency-Key': KEY },
+        body: stream,
+        duplex: 'half',
+      }),
+      env,
+    });
+    const text = await res.text();
+    assert.equal(res.status, 413);
+    assert.equal(text, JSON.stringify({ ok: false, error: 'payload_too_large' }));
+    assert.ok(!text.includes('SECRET_CANCEL_DETAIL'));
+    assert.equal(cancelCalls, 1);
+    assertNoPermissiveCors(res);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM orders').get().n, 0);
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(logs, [['orders_api_body_cancel_error']]);
+  sqlite.close();
+});
+
+test('15. Erros internos não vazam SQL, stack, chave, payload nem dados do pedido', async () => {
   const { env, sqlite } = setup();
   sqlite.exec('DROP TABLE order_items');
   const logs = [];
@@ -578,7 +666,7 @@ test('13. Erros internos não vazam SQL, stack, chave, payload nem dados do pedi
   sqlite.close();
 });
 
-test('14. Ausência de CORS permissivo em todas as respostas', async () => {
+test('16. Ausência de CORS permissivo em todas as respostas', async () => {
   const { env, sqlite } = setup();
   const cases = [
     (await call({}, env)).res,
