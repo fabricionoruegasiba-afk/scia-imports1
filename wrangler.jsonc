@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "scia-imports",
+  "compatibility_date": "2026-03-19",
+  "d1_databases": [
+    {
+      "binding": "SCIA_DB",
+      "database_name": "scia-imports",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "preview_database_id": "SCIA_DB",
+      "migrations_dir": "./migrations"
+    }
+  ]
+}
