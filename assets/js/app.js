@@ -3,20 +3,127 @@ const $id=i=>document.getElementById(i);
 
 const D=window.__SCIA_DATA__;
 const DEFAULT_CATS=["Sale","Calçados","Moletons","Camisetas","Bermudas e Calças","Conjuntos","Acessórios"];
+const UUID_V4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function dataError(message){
  const root=document.getElementById("root");
  if(root)root.innerHTML='<div style="padding:24px;font:16px/1.5 system-ui;color:#900">Erro nos dados do catálogo: '+message+'</div>';
  throw new Error("SCIA: dados inválidos — "+message);
 }
+function validateProductIds(data){
+ if(!data||!Array.isArray(data.p))throw new Error("a lista de produtos está ausente ou inválida.");
+ const ids=new Set();
+ for(let i=0;i<data.p.length;i++){
+  const id=Array.isArray(data.p[i])?data.p[i][6]:null;
+  if(typeof id!=="string"||!UUID_V4.test(id))throw new Error("o produto "+(i+1)+" tem um ID ausente ou inválido (UUID v4 obrigatório).");
+  const key=id.toLowerCase();
+  if(ids.has(key))throw new Error("ID de produto duplicado: "+id);
+  ids.add(key);
+ }
+ return true;
+}
+function uuidV4(){
+ const c=globalThis.crypto;let id="";
+ try{if(c&&typeof c.randomUUID==="function")id=c.randomUUID()}catch{}
+ if(!UUID_V4.test(id)){
+  if(!c||typeof c.getRandomValues!=="function")throw new Error("Não foi possível gerar um UUID seguro neste navegador.");
+  const b=c.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const h=Array.from(b,v=>v.toString(16).padStart(2,"0")).join("");
+  id=h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+ }
+ if(!UUID_V4.test(id))throw new Error("O navegador gerou um UUID inválido.");
+ return id;
+}
+function newProductId(products){
+ for(let attempt=0;attempt<5;attempt++){const id=uuidV4();if(!products.some(p=>typeof p[6]==="string"&&p[6].toLowerCase()===id.toLowerCase()))return id}
+ throw new Error("Não foi possível gerar um ID único para o produto.");
+}
+function buildProductRecord(fields,gallery,existing,products){
+ const product=[...fields,gallery.slice()];product.push(existing?existing[6]:newProductId(products));return product;
+}
+function removeProductAt(products,index){return products.filter((_,i)=>i!==index)}
 if(!D||typeof D!=="object"||!Array.isArray(D.p))dataError("products-data.js não carregou ou não contém uma lista de produtos.");
 const CATS=D.cats===undefined?DEFAULT_CATS:D.cats;
 if(!Array.isArray(CATS)||!CATS.length||CATS.some(c=>typeof c!=="string"||!c.trim())||new Set(CATS).size!==CATS.length)dataError("a lista de categorias está ausente ou em formato inválido.");
 if(D.p.some(p=>!Array.isArray(p)||p.length<6||typeof p[0]!=="string"||!p[0].trim()||typeof p[1]!=="string"||!CATS.includes(p[1])||typeof p[2]!=="number"||!Number.isFinite(p[2])||p[2]<0||![0,1,false,true].includes(p[3])||typeof p[4]!=="string"||!Array.isArray(p[5])||p[5].some(image=>typeof image!=="string")))dataError("um ou mais produtos têm campos obrigatórios inválidos (nome, categoria, preço, destaque ou imagens).");
+try{validateProductIds(D)}catch(error){dataError(error.message)}
 const WHATSAPP=D.zap;let editing=false,artifact=null;
 const MARK=document.querySelector('header img').src;
 const P=D.p;
 const $=s=>document.querySelector(s),brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-let cat="Início",onlyNew=false,onlyFav=false;const fav=new Set(),bag=[];
+let cat="Início",onlyNew=false;
+const FAV_KEY="scia.favorites.v1",FAV_FILTER_KEY="scia.favorites.filter.v1";
+let favoriteStorageAvailable=true,favoriteFilterStorageAvailable=true;
+const fav=loadFavorites();let onlyFav=loadFavoriteFilter();
+const CART_KEY="scia.cart.v1",CART_MAX=99;
+let cartStorageAvailable=true;
+function productById(id){return P.find(p=>typeof p[6]==="string"&&p[6].toLowerCase()===id.toLowerCase())}
+function loadFavorites(){
+ let raw;try{raw=localStorage.getItem(FAV_KEY)}catch{favoriteStorageAvailable=false;return new Set()}
+ if(!raw)return new Set();
+ let ids;try{ids=JSON.parse(raw)}catch{return new Set()}
+ if(!Array.isArray(ids))return new Set();
+ const result=new Set();
+ for(const id of ids){if(typeof id!=="string"||!UUID_V4.test(id))continue;const product=productById(id);if(product)result.add(product[6])}
+ return result;
+}
+function loadFavoriteFilter(){
+ let value;try{value=localStorage.getItem(FAV_FILTER_KEY)}catch{favoriteFilterStorageAvailable=false;return false}
+ return value==="true";
+}
+function persistFavorites(){
+ try{localStorage.setItem(FAV_KEY,JSON.stringify([...fav]));favoriteStorageAvailable=true;return true}
+ catch{favoriteStorageAvailable=false;return false}
+}
+function persistFavoriteFilter(){
+ try{localStorage.setItem(FAV_FILTER_KEY,String(onlyFav));favoriteFilterStorageAvailable=true;return true}
+ catch{favoriteFilterStorageAvailable=false;return false}
+}
+if(favoriteStorageAvailable)persistFavorites();
+if(favoriteFilterStorageAvailable)persistFavoriteFilter();
+if(!favoriteStorageAvailable||!favoriteFilterStorageAvailable)$('#status').textContent='Favoritos e filtro disponíveis apenas nesta sessão; não foi possível acessar o armazenamento do navegador.';
+function toggleFavorite(id){
+ const product=productById(id);if(!product)return;
+ if(fav.has(product[6]))fav.delete(product[6]);else fav.add(product[6]);
+ if(!persistFavorites())$('#status').textContent='Favoritos disponíveis apenas nesta sessão; não foi possível salvar no navegador.';
+ else if($('#status').textContent.startsWith('Favoritos '))$('#status').textContent='';
+ render();
+}
+function loadCart(){
+ let raw;
+ try{raw=localStorage.getItem(CART_KEY)}catch{cartStorageAvailable=false;return []}
+ if(!raw)return [];
+ let saved;try{saved=JSON.parse(raw)}catch{return []}
+ if(!saved||saved.version!==1||!Array.isArray(saved.items))return [];
+ const items=new Map();
+ for(const item of saved.items){
+  if(!item||typeof item.productId!=="string"||!UUID_V4.test(item.productId)||!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>CART_MAX)continue;
+  const product=productById(item.productId);if(!product)continue;
+  const id=product[6],quantity=Math.min(CART_MAX,(items.get(id)||0)+item.quantity);items.set(id,quantity);
+ }
+ return [...items].map(([productId,quantity])=>({productId,quantity}));
+}
+let bag=loadCart();
+function persistCart(){
+ try{localStorage.setItem(CART_KEY,JSON.stringify({version:1,items:bag.map(({productId,quantity})=>({productId,quantity}))}));cartStorageAvailable=true;return true}
+ catch{cartStorageAvailable=false;return false}
+}
+if(cartStorageAvailable)persistCart();
+updateCartCount();
+if(!cartStorageAvailable)$('#status').textContent='Carrinho disponível nesta sessão; não foi possível acessar o armazenamento do navegador.';
+function cartCount(){return bag.reduce((sum,item)=>sum+item.quantity,0)}
+function updateCartCount(){$('#n').textContent=cartCount()}
+function addToCart(id){
+ const product=productById(id);if(!product)return;
+ const item=bag.find(entry=>entry.productId===product[6]);
+ if(item&&item.quantity>=CART_MAX){$('#status').textContent='Limite de 99 unidades por produto.';return}
+ if(item)item.quantity++;else bag.push({productId:product[6],quantity:1});
+ persistCart();updateCartCount();$('#status').textContent=cartStorageAvailable?'':'Carrinho disponível nesta sessão; não foi possível salvar no navegador.';
+}
+function changeCartQuantity(id,delta){
+ const item=bag.find(entry=>entry.productId===id);if(!item)return;
+ item.quantity=Math.max(1,Math.min(CART_MAX,item.quantity+delta));persistCart();showBag();
+}
+function removeCartItem(id){bag=bag.filter(item=>item.productId!==id);persistCart();showBag()}
 function el(t,txt,cls){const e=document.createElement(t);if(txt)e.textContent=txt;if(cls)e.className=cls;return e}
 function setCat(c){cat=c;render()}
 ["Início",...CATS].forEach(c=>{const b=el('button',c);b.onclick=()=>setCat(c);$('#nav').append(b)});
@@ -24,26 +131,38 @@ CATS.forEach(c=>{const b=el('button'),i=el('img');i.src=MARK;i.alt='';b.append(i
 function render(){
  [...$('#nav').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===cat));
  const q=$('#q').value.toLowerCase();
- let L=P.map((p,i)=>[p,i]).filter(([p,i])=>(cat==="Início"||p[1]===cat)&&p[0].toLowerCase().includes(q)&&(!onlyNew||p[3])&&(!onlyFav||fav.has(i)));
+ let L=P.map((p,i)=>[p,i]).filter(([p])=>(cat==="Início"||p[1]===cat)&&p[0].toLowerCase().includes(q)&&(!onlyNew||p[3])&&(!onlyFav||fav.has(p[6])));
  const s=$('#sort').value;if(s)L.sort((a,b)=>(a[0][2]-b[0][2])*(s==='a'?1:-1));
  $('#count').textContent=L.length+(L.length===1?' peça':' peças');$('#empty').hidden=!!L.length;
  $('#grid').replaceChildren(...L.map(([p,i])=>{const a=el('article'),ph=el('div','',"ph"),h=el('button','♡',"fav");
   if(p[4]){const m=el('img');m.loading='lazy';m.decoding='async';m.src=p[4];m.alt=p[0];m.onerror=()=>{m.remove();if(!ph.querySelector('img'))ph.insertBefore(el('span','Sua foto aqui'),ph.firstChild)};ph.append(m)}else ph.append('Sua foto aqui');
-  if(p[3])ph.append(el('span','Novo','new'));h.setAttribute('aria-label','Favoritar');h.setAttribute('aria-pressed',fav.has(i));
-  h.onclick=()=>{fav.has(i)?fav.delete(i):fav.add(i);render()};ph.append(h);ph.tabIndex=0;ph.onclick=e=>{if(e.target!==h)view(i)};ph.onkeydown=e=>{if(e.key==='Enter'&&e.target===ph)view(i)};
-  const add=el('button','Adicionar','add');add.onclick=()=>{bag.push(i);$('#n').textContent=bag.length};
+  if(p[3])ph.append(el('span','Novo','new'));h.setAttribute('aria-label','Favoritar');h.setAttribute('aria-pressed',fav.has(p[6]));
+  h.onclick=()=>toggleFavorite(p[6]);ph.append(h);ph.tabIndex=0;ph.onclick=e=>{if(e.target!==h)view(i)};ph.onkeydown=e=>{if(e.key==='Enter'&&e.target===ph)view(i)};
+  const add=el('button','Adicionar','add');add.onclick=()=>addToCart(p[6]);
   a.append(ph,el('h3',p[0]),el('div',brl(p[2])),add);if(editing){const b=el('button','✎ Editar','edit');b.onclick=()=>openEd(i);a.append(b)}return a}))}
 function showBag(){
- $('#items').replaceChildren(...bag.map((i,k)=>{const li=el('li',P[i][0]+' · '+brl(P[i][2])),x=el('button','Remover');x.onclick=()=>{bag.splice(k,1);$('#n').textContent=bag.length;showBag()};li.append(x);return li}));
- const t=bag.reduce((s,i)=>s+P[i][2],0);$('#total').textContent=bag.length?'Total: '+brl(t):'Sua sacola está vazia.';
- $('#msg').value=bag.length?'Olá! Quero pedir:\n'+bag.map(i=>'- '+P[i][0]).join('\n')+'\nTotal: '+brl(t):'';
- $('#send').textContent=WHATSAPP?'Enviar pelo WhatsApp':'Copiar pedido'}
+ bag=bag.filter(item=>productById(item.productId));updateCartCount();
+ $('#items').replaceChildren(...bag.map(item=>{
+  const p=productById(item.productId),subtotal=p[2]*item.quantity,li=el('li','','cart-line'),details=el('div','','cart-details');
+  details.append(el('strong',p[0]),el('span',brl(p[2])+' cada · '+brl(subtotal)));
+  const controls=el('div','','cart-controls'),minus=el('button','−');minus.type='button';minus.setAttribute('aria-label','Diminuir quantidade de '+p[0]);minus.disabled=item.quantity<=1;minus.onclick=()=>changeCartQuantity(item.productId,-1);
+  const quantity=el('span',String(item.quantity));quantity.setAttribute('aria-label','Quantidade: '+item.quantity);
+  const plus=el('button','+');plus.type='button';plus.setAttribute('aria-label','Aumentar quantidade de '+p[0]);plus.disabled=item.quantity>=CART_MAX;plus.onclick=()=>changeCartQuantity(item.productId,1);
+  const remove=el('button','Remover','cart-remove');remove.type='button';remove.setAttribute('aria-label','Remover '+p[0]+' da sacola');remove.onclick=()=>removeCartItem(item.productId);
+  controls.append(minus,quantity,plus,remove);li.append(details,controls);return li;
+ }));
+ const total=bag.reduce((sum,item)=>sum+productById(item.productId)[2]*item.quantity,0);
+ $('#total').textContent=bag.length?'Total: '+brl(total):'Sua sacola está vazia.';
+ $('#msg').value=bag.length?'Olá! Quero pedir:\n'+bag.map(item=>{const p=productById(item.productId),subtotal=p[2]*item.quantity;return '- '+p[0]+' — '+item.quantity+' x '+brl(p[2])+' = '+brl(subtotal)}).join('\n')+'\nTotal: '+brl(total):'';
+ $('#send').textContent=WHATSAPP?'Enviar pelo WhatsApp':'Copiar pedido';
+}
 $('#bag').onclick=()=>{showBag();$('#dlg').showModal()};$('#close').onclick=()=>$('#dlg').close();
 $('#send').onclick=()=>{if(!bag.length)return;if(WHATSAPP)return window.open('https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent($('#msg').value));
  const fb=()=>$('#msg').select();navigator.clipboard?navigator.clipboard.writeText($('#msg').value).then(()=>$('#send').textContent='Copiado',fb):fb()};
 $('#q').oninput=render;$('#sort').onchange=render;
 $('#new').onclick=e=>{onlyNew=!onlyNew;e.target.setAttribute('aria-pressed',onlyNew);render()};
-$('#favs').onclick=e=>{onlyFav=!onlyFav;e.currentTarget.setAttribute('aria-pressed',onlyFav);e.currentTarget.textContent=onlyFav?'♥':'♡';render()};
+$('#favs').setAttribute('aria-pressed',onlyFav);$('#favs').textContent=onlyFav?'♥':'♡';
+$('#favs').onclick=e=>{onlyFav=!onlyFav;if(!persistFavoriteFilter())$('#status').textContent='Filtro de favoritos disponível apenas nesta sessão; não foi possível salvar no navegador.';else if($('#status').textContent.startsWith('Filtro de favoritos'))$('#status').textContent='';e.currentTarget.setAttribute('aria-pressed',onlyFav);e.currentTarget.textContent=onlyFav?'♥':'♡';render()};
 render();
 
 let cur=-1,busy=false;
@@ -69,6 +188,7 @@ async function readLocalImage(url,cache){
  return task;
 }
 async function doc(data){
+ validateProductIds(data);
  const reset=":root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}";
  const end="</"+"script>";
  const copy=JSON.parse(JSON.stringify(data));
@@ -114,12 +234,12 @@ function view(i){seen=i;const p=P[i],all=[p[4],...(p[5]||[])].filter(Boolean);$(
 function count(){const g=$('#gal'),n=g.children.length;$('#gc').textContent=n>1?(Math.round(g.scrollLeft/(g.clientWidth+8))+1)+' / '+n:''}
 function step(d){const g=$('#gal');g.scrollBy({left:d*(g.clientWidth+8),behavior:'smooth'})}
 $('#gal').onscroll=count;$('#gp').onclick=()=>step(-1);$('#gx').onclick=()=>step(1);$('#vc').onclick=()=>$('#vw').close();
-$('#va').onclick=()=>{bag.push(seen);$('#n').textContent=bag.length;$('#vw').close()};
+$('#va').onclick=()=>{const p=P[seen];if(p)addToCart(p[6]);$('#vw').close()};
 async function shrink(f){const u=URL.createObjectURL(f);try{const m=new Image();m.src=u;await m.decode();const k=Math.min(1,800/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*k;c.height=m.height*k;c.getContext('2d').drawImage(m,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.75)}finally{URL.revokeObjectURL(u)}}
 $('#form').onsubmit=async e=>{e.preventDefault();let photo=cur<0?'':P[cur][4]||'';
  try{if($('#ff').files[0])photo=await shrink($('#ff').files[0])}catch{$('#ferr').textContent='Não consegui abrir essa foto. Use JPG ou PNG.';return}
- const item=[$('#fn').value.trim(),$('#fc').value,+$('#fp').value,$('#fd').checked?1:0,photo],list=P.slice();try{for(const f of $('#fm').files)extra.push(await shrink(f))}catch{$('#ferr').textContent='Não consegui abrir uma das fotos. Use JPG ou PNG.';return}$('#fm').value='';thumbs();item.push(extra);cur<0?list.unshift(item):list[cur]=item;save({...D,p:list},$('#ferr'))};
-$('#fdel').onclick=e=>{if(e.target.textContent!=='Toque de novo para excluir'){e.target.textContent='Toque de novo para excluir';return}save({...D,p:P.filter((_,k)=>k!==cur)},$('#ferr'))};
+ const fields=[$('#fn').value.trim(),$('#fc').value,+$('#fp').value,$('#fd').checked?1:0,photo],list=P.slice();try{for(const f of $('#fm').files)extra.push(await shrink(f))}catch{$('#ferr').textContent='Não consegui abrir uma das fotos. Use JPG ou PNG.';return}$('#fm').value='';thumbs();let item;try{item=buildProductRecord(fields,extra,cur<0?null:P[cur],P)}catch(error){$('#ferr').textContent=error.message;return}cur<0?list.unshift(item):list[cur]=item;save({...D,p:list},$('#ferr'))};
+$('#fdel').onclick=e=>{if(e.target.textContent!=='Toque de novo para excluir'){e.target.textContent='Toque de novo para excluir';return}save({...D,p:removeProductAt(P,cur)},$('#ferr'))};
 $('#fx').onclick=()=>$('#ed').close();$('#novo').onclick=()=>openEd(-1);
 $('#cfg').onclick=()=>{$('#zap').value=D.zap;$('#zerr').textContent='';$('#wz').showModal()};$('#zx').onclick=()=>$('#wz').close();
 $('#zs').onclick=()=>save({...D,zap:$('#zap').value.replace(/\D/g,'')},$('#zerr'));

@@ -37,6 +37,14 @@ nav button[aria-pressed=true]{border-color:var(--red)}
 article h3{font-size:14px;margin:8px 0 0}
 dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(92vw,420px)}
 dialog li{display:flex;justify-content:space-between;gap:8px;margin-block:8px}
+.cart-line{align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px}
+.cart-details{display:grid;gap:4px;min-width:0}
+.cart-details span{color:var(--mut);font-size:12px}
+.cart-controls{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.cart-controls button{min-width:32px;min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.cart-controls button:disabled{opacity:.45}
+.cart-controls .cart-remove{width:auto;padding:0 8px;color:var(--fg)}
+@media(max-width:420px){.cart-line{align-items:flex-start;flex-direction:column}.cart-controls{width:100%;justify-content:flex-end}}
 textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px}
 footer{color:var(--mut);text-align:center;padding-block:32px}
 .edit{width:100%;border:1px solid var(--line);border-radius:30px;padding:8px;margin-top:6px}
